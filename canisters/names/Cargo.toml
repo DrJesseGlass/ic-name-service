@@ -2,6 +2,9 @@
 name = "name_canister"
 version = "0.1.0"
 edition = "2021"
+# A canister, never a crate on crates.io. The dependency gate (deny.toml)
+# skips its licence check for that reason.
+publish = false
 
 [lib]
 crate-type = ["cdylib", "lib"]

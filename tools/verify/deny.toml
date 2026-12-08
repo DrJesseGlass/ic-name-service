@@ -1,0 +1,37 @@
+# cargo-deny for the verifier: advisories and sources only. ci.yml runs
+# `cargo deny check advisories sources` here on every pull request,
+# Dependabot's included. The canister has its own gate (../../deny.toml).
+#
+# The verifier runs on the checker's machine, talks TLS to a boundary node
+# and decodes what the replica sends before it checks it, so an advisory in
+# its tree (ic-agent, rustls, the CBOR decoder) matters even though none of
+# it reaches the module. The first run (2026-12-08) found rustls-webpki,
+# webpki-root-certs, url and serde_json under advisories, none of them with
+# a Dependabot alert open.
+#
+# Not checked here, on purpose: bans (one version of each crate is a rule
+# about what goes into the module, and this tree never does) and licences
+# (nothing of it is redistributed; a checker builds it from source).
+#
+# Locally, from this directory: `cargo deny check advisories sources`.
+
+[graph]
+all-features = false
+exclude-dev = true
+
+[advisories]
+db-path = "~/.cargo/advisory-db"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "deny"
+# Every entry needs its id and the reason the verifier is not exposed.
+# Remove the entry when the fix lands.
+ignore = [
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 timing variability, via ic-agent 0.49's k256 0.13. The timing leak is in operations on secret keys; the verifier holds none (it calls as the anonymous identity) and checks the IC's BLS signature, which k256 is not used for. ic-agent 0.50 moves to k256 0.14 and crypto-bigint 0.7.6 (Dependabot pull request #17); this entry goes with it." },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3, via ic-agent's ic-ed25519. The bug is in the AVX-512 backend, which 4.x selects only when built on nightly and run on a CPU with avx512ifma. The verifier builds on the stable 1.94.1 the root rust-toolchain.toml pins, so it runs the serial backend; a checker who builds it on nightly gets the affected code. The fix is curve25519-dalek 5, which ed25519-dalek 2 does not allow (^4). Goes when ic-ed25519 moves to ed25519-dalek 3." },
+    { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained; a proc-macro candid uses at build time, nothing of it is in the binary. Goes when candid drops it." },
+    { id = "RUSTSEC-2021-0127", reason = "serde_cbor is unmaintained, with no known vulnerability. The verifier decodes the replica's certificate and witness with it (src/main.rs), as ic-agent itself does, and believes neither until the certificate checks against the root key and the witness against the certificate. Goes when ic-agent moves to another CBOR crate." },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
