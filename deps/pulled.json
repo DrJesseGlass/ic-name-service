@@ -2,8 +2,8 @@
   "canisters": {
     "um5iw-rqaaa-aaaaq-qaaba-cai": {
       "name": "cycles_ledger",
-      "wasm_hash": "ed99402535bb4f58e4ab469acc40c903f2fdeea409be16623d5c6a9131cbf120",
-      "wasm_hash_download": "ed99402535bb4f58e4ab469acc40c903f2fdeea409be16623d5c6a9131cbf120",
+      "wasm_hash": "70f8bd40d022374622b34266d2c182d2a5b711d965f3bef9e505467a84c40bce",
+      "wasm_hash_download": "70f8bd40d022374622b34266d2c182d2a5b711d965f3bef9e505467a84c40bce",
       "init_guide": "Set max_blocks_per_request in Init record",
       "init_arg": "(variant{Init=record{max_blocks_per_request=1000}})",
       "candid_args": "(LedgerArgs)",

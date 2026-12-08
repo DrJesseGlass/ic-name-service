@@ -31,8 +31,12 @@ type ApproveError = variant {
 type BlockIndex = nat;
 type CanisterSettings = record {
   freezing_threshold : opt nat;
+  wasm_memory_threshold : opt nat;
+  environment_variables : opt vec EnvironmentVariable;
   controllers : opt vec principal;
   reserved_cycles_limit : opt nat;
+  log_visibility : opt LogVisibility;
+  wasm_memory_limit : opt nat;
   memory_allocation : opt nat;
   compute_allocation : opt nat;
 };
@@ -90,6 +94,7 @@ type CreateCanisterSuccess = record {
 type DataCertificate = record { certificate : blob; hash_tree : blob };
 type DepositArgs = record { to : Account; memo : opt blob };
 type DepositResult = record { balance : nat; block_index : BlockIndex };
+type EnvironmentVariable = record { value : text; name : text };
 type GetAllowancesArgs = record {
   take : opt nat;
   prev_spender : opt Account;
@@ -143,6 +148,11 @@ type InitArgs = record {
   max_blocks_per_request : nat64;
 };
 type LedgerArgs = variant { Upgrade : opt UpgradeArgs; Init : InitArgs };
+type LogVisibility = variant {
+  controllers;
+  public;
+  allowed_viewers : vec principal;
+};
 type MetadataValue = variant { Int : int; Nat : nat; Blob : blob; Text : text };
 type RejectionCode = variant {
   NoError;
@@ -269,6 +279,7 @@ service : {
       ICRC103GetAllowancesResponse,
     ) query;
   icrc106_get_index_principal : () -> (GetIndexPrincipalResult) query;
+  icrc10_supported_standards : () -> (vec SupportedStandard) query;
   icrc1_balance_of : (Account) -> (nat) query;
   icrc1_decimals : () -> (nat8) query;
   icrc1_fee : () -> (nat) query;
