@@ -27,6 +27,19 @@ want() {
   { echo "wanted: $1"; echo "got   : $got"; } >&2
   return 1
 }
+# Setup steps (deploys, builds) are noisy when they work, so their output
+# is kept back; when one fails, it is printed. A bare >/dev/null 2>&1 left
+# only "FAILED at line N" and the reason went with it.
+quiet() {
+  local log rc=0
+  log=$(mktemp)
+  "$@" >"$log" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    { echo "command failed (exit $rc): $*"; cat "$log"; } >&2
+  fi
+  rm -f "$log"
+  return "$rc"
+}
 cd "$(dirname "$0")/.."
 
 id=${DFX_IDENTITY:-smoke-local}
@@ -36,7 +49,7 @@ fi
 export DFX_IDENTITY=$id
 me=$(dfx identity get-principal --identity "$id")
 echo "identity            : $id ($me)"
-dfx deploy --yes --identity "$id" names >/dev/null 2>&1
+quiet dfx deploy --yes --identity "$id" names
 names=$(dfx canister id names)
 echo "names canister      : $names"
 
@@ -97,9 +110,10 @@ dfx canister call --identity smoke-other names set_record \
 
 echo "--- independent verifier: certificate, root, leaves, chain"
 verify=tools/verify/target/release/names-verify
-if [ ! -x "$verify" ]; then
-  (cd tools/verify && cargo build --release >/dev/null 2>&1)
-fi
+# Built every run, not only when missing: cargo rebuilds only what changed,
+# and a binary left over from before a dependency bump in tools/verify
+# would otherwise be the one tested.
+quiet cargo build --locked --release --manifest-path tools/verify/Cargo.toml
 $verify --url http://127.0.0.1:4943 --insecure-local-root-key --canister "$names" "$handle/app" | want '^VERIFIED' 
 echo "--- forged witness fails at B"
 # The verifier exits 1 on a failed check, which under pipefail would end
@@ -170,8 +184,12 @@ call remove_deployer "(principal \"$me\")" | want 'Ok'
 
 echo "--- flat names: local cycles ledger"
 ledger=um5iw-rqaaa-aaaaq-qaaba-cai
+# dfx keeps one cache of pulled canisters for every project on the machine
+# (~/.cache/dfinity/pulled). When another project has pulled a newer cycles
+# ledger, this fails with "Please rerun `dfx deps pull`": deps/pulled.json
+# is behind. Run `dfx deps pull`, rerun this, and commit the new pin.
 if ! dfx canister id cycles_ledger >/dev/null 2>&1 || ! dfx canister call --identity "$id" $ledger icrc1_fee '()' >/dev/null 2>&1; then
-  dfx deps deploy --identity "$id" >/dev/null 2>&1
+  quiet dfx deps deploy --identity "$id"
 fi
 fund() { # fund <identity> <cycles>: deposit from the identity's local wallet
   local who=$1 amount=$2 p wallet
@@ -426,7 +444,7 @@ json=$(curl -s -H "Host: $names.localhost:4943" "http://127.0.0.1:4943/api/tags"
 echo "$json" | want '"tag":"deploy"' || { echo "api tags wrong:"; echo "$json"; exit 1; }
 
 echo "--- upgrade keeps records, re-certifies, and lands on the current schema"
-dfx deploy --yes --identity "$id" names --upgrade-unchanged >/dev/null 2>&1
+quiet dfx deploy --yes --identity "$id" names --upgrade-unchanged
 out=$(call resolve "(\"$handle/app\")")
 echo "$out" | want "canister = principal \"$target\"" || { echo "record lost across upgrade"; exit 1; }
 echo "$out" | want 'certificate = opt blob' || { echo "no certificate after upgrade"; exit 1; }
