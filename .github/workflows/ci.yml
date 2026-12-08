@@ -1,8 +1,10 @@
 # Tests every pull request, Dependabot's included: the canister's unit
-# tests and its wasm build, the verifier's build, and the ASCII rule. The
-# live half (tools/smoke-test.sh: a local replica, the cycles ledger, the
-# verifier against real certificates, an upgrade) is run by hand before a
-# release; this only says the change compiles and passes offline.
+# tests and its wasm build, the verifier's build, the ASCII rule, and the
+# dependency gates (deny.toml for the module, tools/verify/deny.toml for
+# the verifier). The live half (tools/smoke-test.sh: a local replica, the
+# cycles ledger, the verifier against real certificates, an upgrade) is
+# run by hand before a release; this only says the change compiles,
+# passes offline, and brings in nothing the gates refuse.
 #
 # It holds no secret and deploys nothing, and must stay that way. What
 # runs on chain is decided by a push to ic-git of a wasm built in the
@@ -43,10 +45,26 @@ jobs:
       - name: Shell scripts parse
         run: for f in tools/*.sh; do bash -n "$f"; done
 
+  # The dependency gate: RustSec advisories, one version of each crate,
+  # licences, crates.io only, over the graph the module is built from.
+  # deny.toml says why each check is there and carries every exception
+  # with its reason. Fails the pull request on a new advisory even when
+  # the code did not change, so a red main here means the advisory
+  # database moved, not the code.
+  deny:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --locked
+
   # tools/verify is its own workspace with its own lock, so the canister
-  # job never compiles it. A dependency bump there that breaks the build
-  # (two versions of a crate whose types cross ic-agent's API, say) shows
-  # up only here.
+  # job never compiles it and deny.toml never reads it. A dependency bump
+  # there that breaks the build (two versions of a crate whose types cross
+  # ic-agent's API, say) shows up only here, and so does an advisory
+  # against the agent's tree.
   verifier:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -57,3 +75,12 @@ jobs:
       - uses: actions/checkout@v7
       - name: Verifier build
         run: cargo build --locked -q
+      # Advisories and sources only; tools/verify/deny.toml says why. Runs
+      # even when the build fails, so one red run reports both.
+      - name: Verifier advisories
+        if: ${{ !cancelled() }}
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: tools/verify/Cargo.toml
+          arguments: --locked --config tools/verify/deny.toml
+          command-arguments: advisories sources

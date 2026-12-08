@@ -1,9 +1,12 @@
 # Dependabot: security updates for every advisory against a dependency in
 # the repo (GitHub's advisory database includes RustSec), and routine
 # version updates on the schedules below. Each update is a pull request,
-# tested by ci.yml: unit tests, the wasm build and the verifier's build.
-# ci.yml does not start a replica, so for anything beyond a patch bump run
-# tools/smoke-test.sh on the branch before merging.
+# tested by ci.yml: unit tests, the wasm build, the verifier's build, and
+# the dependency gates (deny.toml, tools/verify/deny.toml), which refuse a
+# bump that compiles but brings in an advisory, a second copy of a crate,
+# a new licence or a source other than crates.io. ci.yml does not start a
+# replica, so for anything beyond a patch bump run tools/smoke-test.sh on
+# the branch before merging.
 #
 # Merging one changes nothing on chain. ic-git installs the committed
 # deploy/name_canister.wasm, so a Cargo.lock change reaches the canister
@@ -48,10 +51,12 @@ updates:
       - dependency-name: ic-auction
       # Held: candid's ic_principal, ic-certification and ic-auction all
       # require sha2 0.10, so moving this crate's own sha2 to 0.11 would
-      # put two copies of sha2 and digest in the attested module. Same
-      # hold as ic-git and ic-vote; lift it with theirs, when those three
-      # are on the digest 0.11 generation. Updates within 0.10 still come,
-      # security ones included.
+      # put two copies of sha2 and digest in the attested module, and the
+      # gate refuses it (deny.toml, bans). Same hold as ic-git and
+      # ic-vote; lift it with theirs, when those three are on the digest
+      # 0.11 generation. tools/check-digest-hold.sh asks whether they are;
+      # digest-hold-watch.yml runs it weekly and goes red when the hold
+      # can lift. Updates within 0.10 still come, security ones included.
       - dependency-name: sha2
         versions: [">=0.11"]
 
@@ -70,7 +75,7 @@ updates:
       verify:
         patterns: ["*"]
 
-  # The workflow's actions.
+  # The workflows' actions: ci.yml and digest-hold-watch.yml run on them.
   - package-ecosystem: github-actions
     directory: /
     schedule:

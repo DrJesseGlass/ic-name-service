@@ -1,0 +1,71 @@
+# cargo-deny: the dependency gate. ci.yml runs `cargo deny check` on every
+# pull request, Dependabot's included, so a bump that compiles can still be
+# refused for what it brings in. It looks at the graph the attested module
+# is built from: the wasm32 target, without dev-dependencies. The verifier
+# is its own workspace with its own gate (tools/verify/deny.toml).
+#
+# The same gate, with the same checks, as ic-git's and ic-vote's deny.toml.
+#
+# Why each check is here:
+#   advisories   RustSec, fetched at check time and independent of GitHub's
+#                alert pipeline, which does not carry every RustSec entry.
+#                The first run here (2026-12-08) found serde_json 1.0.154
+#                under RUSTSEC-2026-0649, -0650 and -0659 and pin-project-lite
+#                0.2.17 yanked, with no Dependabot alert open for either.
+#   bans         one version of each crate. Two copies of a hash or encoding
+#                crate in the module is twice the code to audit and a bigger
+#                wasm. A sha2 0.11 bump would do exactly that while
+#                ic_principal (candid), ic-certification and ic-auction stay
+#                on sha2 0.10: .github/dependabot.yml holds it, and
+#                tools/check-digest-hold.sh says when it can lift. Every
+#                duplicate the graph carries today is listed below with the
+#                crate that pins it.
+#   licenses     the allow list is what the graph carries now; a new licence
+#                is a decision, not a surprise.
+#   sources      crates.io only. A git or path dependency from outside the
+#                workspace cannot be reproduced from a Cargo.lock alone,
+#                which is why ic-auction comes from the registry
+#                (canisters/names/Cargo.toml).
+#
+# Locally: `cargo deny check` (brew install cargo-deny, or cargo install).
+
+[graph]
+targets = ["wasm32-unknown-unknown"]
+all-features = false
+exclude-dev = true
+
+[advisories]
+db-path = "~/.cargo/advisory-db"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "deny"
+# Every entry needs its id and the reason the module is not exposed, so the
+# exception is reviewed with the code. Remove the entry when the fix lands.
+ignore = [
+    { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained; a proc-macro candid uses at build time, nothing of it is in the module. Goes when candid drops it." },
+    { id = "RUSTSEC-2021-0127", reason = "serde_cbor is unmaintained, with no known vulnerability. The module only encodes with it: the witness and expression path of the IC-Certificate header and the resolve witness (certify.rs, fn cbor), values this canister made. It decodes nothing, so no input reaches it; the decode in certify.rs is a test. Goes when ic-certification's HashTree is encoded another way." },
+]
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Zlib",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.8
+# The canister crate is publish = false and carries no license field.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+skip = [
+    { crate = "syn@2", reason = "proc-macro input: binrw_derive, candid_derive, darling, ic-cdk-macros, strum_macros and thiserror-impl 1 are on syn 2, serde_derive on syn 3. Build-time only, not in the module." },
+    { crate = "thiserror@1", reason = "candid and ic_principal are on thiserror 1, ic-cdk on 2. Goes when candid moves." },
+    { crate = "thiserror-impl@1", reason = "the proc-macro half of thiserror 1, see above." },
+]
+skip-tree = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

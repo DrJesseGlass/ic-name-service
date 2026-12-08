@@ -90,8 +90,10 @@ and is reported here.
   (https://github.com/DrJesseGlass/ic-git/security/advisories/new). The
   cycles ledger is DFINITY's.
 - A dependency advisory with no reachable path in this code. Dependabot
-  files those (`.github/dependabot.yml`); if you believe a path exists,
-  that is a report.
+  files those (`.github/dependabot.yml`), and the dependency gates
+  (`deny.toml`, `tools/verify/deny.toml`) list every one they let
+  through, with the reason; if you believe a path exists, that is a
+  report.
 
 ## Supported versions
 
