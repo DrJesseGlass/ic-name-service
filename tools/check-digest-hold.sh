@@ -32,10 +32,11 @@
 # Taken from ic-vote's tools/check-digest-hold.sh, which asks the same
 # question of its poll canister.
 #
-# Needs the network (cargo asks crates.io for the latest versions and
-# resolves against it) and node (to read cargo metadata). Touches nothing
-# in this tree: the copy, its lockfile and its target directory are under a
-# temporary directory that is removed on exit.
+# Needs the network (the latest releases are read from crates.io's index,
+# and cargo resolves against it) and node (to read the index and cargo
+# metadata). Touches nothing in this tree: the copy, its lockfile and its
+# target directory are under a temporary directory that is removed on
+# exit.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -53,11 +54,47 @@ export CARGO_TARGET_DIR="$tmp/target"
 ws="$tmp/ws"
 
 # Versions of a crate in the graph the module is built from: the wasm32
-# target, no dev-dependencies -- the graph deny.toml looks at.
+# target, no dev-dependencies -- the graph deny.toml looks at. Oldest
+# first, by version and not by text (v0.9 before v0.10).
 versions_of() {
   (cd "$ws" && cargo tree --locked --target wasm32-unknown-unknown \
       -e normal,build --prefix none --format '{p}') \
-    | awk -v c="$1" '$1 == c { print $2 }' | sort -u
+    | awk -v c="$1" '$1 == c { print $2 }' | sort -u -V
+}
+
+# The newest stable release of a crate: not yanked, not a pre-release.
+# Read from crates.io's sparse index, the file cargo itself resolves
+# against. `cargo search` will not do: it prints the newest version of any
+# kind (rustls-webpki 0.104.0-alpha.9 over 0.103.x, 2026-12-08), so an
+# alpha on the new sha2 would read as the hold lifting.
+latest_stable() {
+  node -e '
+    const name = process.argv[1].toLowerCase();
+    const path = name.length <= 2 ? `${name.length}/${name}`
+      : name.length === 3 ? `3/${name[0]}/${name}`
+      : `${name.slice(0, 2)}/${name.slice(2, 4)}/${name}`;
+    const key = (v) => v.split(".").map(Number);
+    const newer = (a, b) => {
+      const x = key(a), y = key(b);
+      for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+      return false;
+    };
+    fetch(`https://index.crates.io/${path}`)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`index.crates.io answered ${r.status} for ${name}`);
+        let best = null;
+        for (const line of (await r.text()).split("\n")) {
+          if (!line) continue;
+          const e = JSON.parse(line);
+          const v = e.vers.split("+")[0];
+          if (e.yanked || v.includes("-")) continue;
+          if (best === null || newer(v, best)) best = v;
+        }
+        if (best === null) throw new Error(`no stable release of ${name} on crates.io`);
+        console.log(best);
+      })
+      .catch((err) => { console.error(err.message); process.exit(1); });
+  ' "$1"
 }
 
 say "copy the workspace"
@@ -69,29 +106,35 @@ git ls-files -z Cargo.toml Cargo.lock rust-toolchain.toml canisters \
 [ -f "$ws/canisters/names/Cargo.toml" ] || broken "no canisters/names/Cargo.toml in the copy"
 
 # The hold only means something while the committed graph is on one sha2.
-before="$(versions_of "$probe")"
+before="$(versions_of "$probe")" || broken "cargo tree failed on the committed graph"
 [ -n "$before" ] || broken "no $probe in the committed graph"
 [ "$(printf '%s\n' "$before" | wc -l | tr -d ' ')" = 1 ] \
   || broken "the committed graph already carries more than one $probe: $(printf '%s' "$before" | tr '\n' ' ')"
 
 say "every direct dependency to its latest release"
 # Direct dependencies and their requirements, from the manifest as cargo
-# reads it. Fields are tab-separated: name, requirement.
+# reads it. Fields are tab-separated: name, requirement. A renamed or
+# target-specific dependency is refused rather than bumped wrong: the
+# `cargo add` below would add a second, plain entry beside it.
 deps="$(cd "$ws" && cargo metadata --locked --no-deps --format-version 1 \
   | node -e '
       const m = JSON.parse(require("fs").readFileSync(0, "utf8"));
       const p = m.packages.find((p) => p.name === process.argv[1]);
       if (!p) process.exit(3);
-      for (const d of p.dependencies) if (d.kind === null) console.log(d.name + "\t" + d.req);
+      for (const d of p.dependencies) {
+        if (d.kind !== null) continue;
+        if (d.rename || d.target) {
+          console.error(`${d.name} is renamed or target-specific; this script bumps neither`);
+          process.exit(4);
+        }
+        console.log(d.name + "\t" + d.req);
+      }
     ' "$package")" || broken "could not read $package's dependencies"
 [ -n "$deps" ] || broken "$package has no dependencies, which is not this repo"
 
 while IFS=$'\t' read -r name req; do
-  # `cargo search` prints `name = "version"    # description` for each match;
-  # the exact name is picked out, since the first match can be a neighbour.
-  latest="$(cargo search --limit 20 "$name" 2>/dev/null \
-    | awk -v n="$name" '$1 == n && $2 == "=" { gsub(/"/, "", $3); print $3; exit }')"
-  [ -n "$latest" ] || broken "crates.io named no latest version for $name"
+  latest="$(latest_stable "$name" 2>"$tmp/latest.err")" \
+    || { cat "$tmp/latest.err" >&2; broken "could not read the latest stable release of $name"; }
   (cd "$ws" && cargo add -q -p "$package" "$name@$latest" 2>"$tmp/add.err") \
     || { cat "$tmp/add.err" >&2; broken "cargo add $name@$latest failed"; }
   printf '  %-22s %-8s -> %s\n' "$name" "$req" "$latest"
@@ -102,7 +145,7 @@ EOF
 say "resolve"
 (cd "$ws" && cargo update -q 2>"$tmp/resolve.err") \
   || { cat "$tmp/resolve.err" >&2; broken "cargo could not resolve the bumped manifest"; }
-after="$(versions_of "$probe")"
+after="$(versions_of "$probe")" || broken "cargo tree failed on the resolved graph"
 [ -n "$after" ] || broken "no $probe in the resolved graph"
 count="$(printf '%s\n' "$after" | wc -l | tr -d ' ')"
 echo "  $probe in the module's graph: $(printf '%s' "$after" | tr '\n' ' ')"
@@ -113,7 +156,8 @@ if [ "$count" -gt 1 ]; then
   echo "With everything at its latest release, these are still on $probe ${old#v}:"
   (cd "$ws" && cargo tree --locked --target wasm32-unknown-unknown \
       -e normal,build -i "$probe@${old#v}" --depth 1 --prefix none --format '{p}') \
-    | sed 's/ (.*//' | awk -v c="$probe" 'NF && $1 != c' | sort -u | sed 's/^/  /'
+    | sed 's/ (.*//' | awk -v c="$probe" 'NF && $1 != c' | sort -u | sed 's/^/  /' \
+    || broken "cargo tree could not name what is on $probe ${old#v}"
   echo ""
   echo "The hold stays until each of them has a release on the new $probe."
   echo "Nothing to do."

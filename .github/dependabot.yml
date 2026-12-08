@@ -2,11 +2,13 @@
 # the repo (GitHub's advisory database includes RustSec), and routine
 # version updates on the schedules below. Each update is a pull request,
 # tested by ci.yml: unit tests, the wasm build, the verifier's build, and
-# the dependency gates (deny.toml, tools/verify/deny.toml), which refuse a
-# bump that compiles but brings in an advisory, a second copy of a crate,
-# a new licence or a source other than crates.io. ci.yml does not start a
-# replica, so for anything beyond a patch bump run tools/smoke-test.sh on
-# the branch before merging.
+# the dependency gates. deny.toml refuses a bump to the module's graph
+# that compiles but brings in an advisory, a second copy of a crate, a new
+# licence or a source other than crates.io; tools/verify/deny.toml checks
+# the verifier's graph for advisories and sources only, so a verify-group
+# update can add a duplicate or a licence without going red. ci.yml does
+# not start a replica, so for anything beyond a patch bump run
+# tools/smoke-test.sh on the branch before merging.
 #
 # Merging one changes nothing on chain. ic-git installs the committed
 # deploy/name_canister.wasm, so a Cargo.lock change reaches the canister

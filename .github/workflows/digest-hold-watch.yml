@@ -5,9 +5,13 @@
 # never moves again, so this asks the question weekly: with every direct
 # dependency at its latest release, can the module be on one sha2? While
 # the answer is no, the run is green and says who is in the way. When it is
-# yes, the run FAILS, which emails the repository owner, and the log
-# carries the steps to lift the hold: the failure is the news. ic-vote's
-# digest-hold-watch does the same for its poll canister.
+# yes, the run FAILS and the log carries the steps to lift the hold: the
+# failure is the news. ic-vote's digest-hold-watch does the same for its
+# poll canister.
+#
+# GitHub emails a scheduled run's failure to whoever last changed the cron
+# line below, or last re-enabled the workflow: today that is the repository
+# owner. Whoever edits the schedule takes the email over.
 #
 # Like ci.yml it holds no secret and deploys nothing. It changes no file;
 # lifting the hold is a pull request a person writes.
