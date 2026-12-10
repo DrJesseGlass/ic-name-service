@@ -66,10 +66,13 @@ treasury_field() { call treasury | grep -o "$1 = [0-9_]*" | tr -d '_' | awk '{pr
 # An earlier aborted run may have left this identity listed as a deployer.
 call remove_deployer "(principal \"$me\")" >/dev/null 2>&1 || true
 
-echo "--- register handle $handle"
-call register_handle "(\"$handle\")" | want 'Ok' || { echo "register_handle failed" >&2; exit 1; }
+echo "--- register handle $handle (no owner named: the calling controller)"
+call register_handle "(\"$handle\", null)" | want 'Ok' || { echo "register_handle failed" >&2; exit 1; }
+call handle_owner "(\"$handle\")" | want "$me"
 echo "--- taken handle is refused"
-call register_handle "(\"$handle\")" | want 'Err' || { echo "expected Err on duplicate handle" >&2; exit 1; }
+call register_handle "(\"$handle\", null)" | want 'Err' || { echo "expected Err on duplicate handle" >&2; exit 1; }
+echo "--- anonymous cannot own a handle"
+call register_handle "(\"$handle-anon\", opt principal \"2vxsx-fae\")" | want 'anonymous cannot own'
 
 echo "--- set_record $handle/app -> address $target"
 call set_record "(\"$handle/app\", variant { address = principal \"$target\" })" | want 'Ok'
@@ -106,7 +109,10 @@ call resolve "(\"$handle/www\")" | want 'Err'
 echo "--- other identity cannot write under $handle"
 dfx identity new --storage-mode plaintext smoke-other >/dev/null 2>&1 || true
 dfx canister call --identity smoke-other names set_record \
-  "(\"$handle/app\", variant { address = principal \"aaaaa-aa\" })" | want 'does not own' 
+  "(\"$handle/app\", variant { address = principal \"aaaaa-aa\" })" | want 'does not own'
+echo "--- a non-controller cannot register a handle"
+dfx canister call --identity smoke-other names register_handle "(\"$handle-x\", null)" | want 'not a controller'
+call handle_owner "(\"$handle-x\")" | want '(null)'
 
 echo "--- independent verifier: certificate, root, leaves, chain"
 verify=tools/verify/target/release/names-verify
@@ -143,12 +149,15 @@ echo "--- announce under an unregistered handle registers it to the deployer"
 call announce "(record { name = \"$handle-auto/x\"; canister = principal \"$target\"; repo = \"x\"; commit = \"$commit\"; module_hash = \"$hash\" })" | want 'Ok'
 call handle_owner "(\"$handle-auto\")" | want "$me"
 echo "--- announce under another owner's handle needs set_handle_deployer"
+# Only controllers register handles: the controller registers $handle-o
+# to smoke-other, which then lets this identity announce there.
 other=$(dfx identity get-principal --identity smoke-other)
-dfx canister call --identity smoke-other names register_handle "(\"$handle-o\")" | want 'Ok'
-call announce "(record { name = \"$handle-o/y\"; canister = principal \"$target\"; repo = \"y\"; commit = \"$commit\"; module_hash = \"$hash\" })" | want 'does not allow deployer' 
+call register_handle "(\"$handle-o\", opt principal \"$other\")" | want 'Ok'
+call handle_owner "(\"$handle-o\")" | want "$other"
+call announce "(record { name = \"$handle-o/y\"; canister = principal \"$target\"; repo = \"y\"; commit = \"$commit\"; module_hash = \"$hash\" })" | want 'does not allow deployer'
 dfx canister call --identity smoke-other names set_handle_deployer "(\"$handle-o\", opt principal \"$me\")" | want 'Ok'
 call announce "(record { name = \"$handle-o/y\"; canister = principal \"$target\"; repo = \"y\"; commit = \"$commit\"; module_hash = \"$hash\" })" | want 'Ok'
-call get_record "(\"$handle-o/y\")" | want "owner = principal \"$other\"" 
+call get_record "(\"$handle-o/y\")" | want "owner = principal \"$other\""
 echo "--- bad module_hash is refused"
 call announce "(record { name = \"$handle/pushed\"; canister = principal \"$target\"; repo = \"pushed\"; commit = \"$commit\"; module_hash = \"nothex\" })" | want 'Err'
 echo "--- remove_deployer"

@@ -180,11 +180,22 @@ fn commit_flat(record: Record, tax: u128) {
 
 // --- handles ----------------------------------------------------------------
 
-/// Claim a handle for the caller. First come, first served; permanent.
+/// Register a handle to `owner`, or to the calling controller when it is
+/// None; permanent. Controllers only (DESIGN.md, "Version 1"): naming
+/// the owner lets a controller set a handle up for a deployer, which then
+/// owns what it announces there, the same as after a first `announce`. A
+/// handle otherwise comes from `announce`, which registers an
+/// unregistered handle to the announcing deployer. Open registration let
+/// anyone claim the handle an ic-git instance announces under before its
+/// first announce, and every announce after that failed.
 #[ic_cdk::update]
-fn register_handle(handle: String) -> Result<(), String> {
+fn register_handle(handle: String, owner: Option<Principal>) -> Result<(), String> {
+    let controller = admin()?;
     names::check_segment("handle", &handle)?;
-    let owner = caller()?;
+    let owner = owner.unwrap_or(controller);
+    if owner == Principal::anonymous() {
+        return Err("anonymous cannot own a handle".to_string());
+    }
     store::register_handle(&handle, owner)
 }
 

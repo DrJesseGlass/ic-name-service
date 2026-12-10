@@ -28,8 +28,8 @@ that promise is in scope, in particular:
   handle that neither belongs to that deployer nor named it with
   `set_handle_deployer`; provenance (repo, commit, module_hash, deployer,
   announced_ns) forged or kept on a name it does not describe; an admin
-  method (deployer list, tax and auction config, treasury, domains)
-  reached by a caller who is not a controller;
+  method (handle registration, deployer list, tax and auction config,
+  treasury, domains) reached by a caller who is not a controller;
 - certified resolution (`certify.rs`, the leaf format in `names.did`): an
   answer whose certificate and witness check out and that is not what the
   canister holds; two different records with the same canonical leaf; an
@@ -60,18 +60,21 @@ and is reported here.
 
 ## What does not
 
-- Controllers are trusted. They manage the deployer list, the config, the
-  treasury and the domains, and they can upgrade the canister. ic-git
-  creates it with the repo owner and itself as controllers (README,
-  "Deployment through ic-git"). What a controller can do with a method
-  meant for controllers is not a report; a way for anyone else to reach
-  one is.
+- Controllers are trusted. They register handles and manage the deployer
+  list, the config, the treasury and the domains, and they can upgrade
+  the canister. ic-git creates it with the repo owner and itself as
+  controllers (README, "Deployment through ic-git"). What a controller
+  can do with a method meant for controllers is not a report; a way for
+  anyone else to reach one is.
 - A listed deployer is trusted for what it announces. `announce` is
   believed because of who calls it, not what is in it (DESIGN.md
   section 8), and a handle nobody has registered goes to the first
   deployer that announces under it (README, "Announce"). A deployer
   announcing something false under a handle it may write is that
-  deployer's bug.
+  deployer's bug. So is one deployer taking a free handle another means
+  to announce under; with several deployers listed, a controller
+  registers each one's handle to it first (`register_handle` with an
+  owner).
 - The gateway's responses are served with a skip-certification
   expression, on purpose (README, "HTTP gateway, stage 1"). A 302 or an
   `/api/...` body is not itself proof of anything; the proof is the

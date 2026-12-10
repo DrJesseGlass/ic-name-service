@@ -33,7 +33,7 @@ deployed; deployment will go through ic-git.
 
 ## Interface
 
-    register_handle : (text) -> (Result)                    claim <handle>, permanent
+    register_handle : (text, opt principal) -> (Result)     controllers only: <handle> to owner (default caller), permanent
     set_record      : (text, Target) -> (Result)            <handle>/<label> -> address | alias
     set_text        : (text, text, opt text) -> (Result)    key/value metadata on a name
     delete_record   : (text) -> (Result)
@@ -61,8 +61,12 @@ deployed; deployment will go through ic-git.
     tags            : () -> (vec TagCount) query
     http_request    : (HttpRequest) -> (HttpResponse) query
 
-Writes require the caller to own the handle. Resolution visits at most 8
-records (the name plus 7 alias hops) and refuses loops.
+Writes require the caller to own the handle. A handle is registered by a
+controller (`register_handle`, to an owner it names or to itself) or by
+a deployer's first `announce` under it (below); nobody else can claim
+one (DESIGN.md, "Version 1").
+Resolution visits at most 8 records (the name plus 7 alias hops) and
+refuses loops.
 
 ## Announce
 

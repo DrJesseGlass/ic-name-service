@@ -78,7 +78,10 @@ parked.
 It is NOT a `.icp` top-level domain. No browser resolves that without an
 extension.
 
-## Version 1 (proposal, 2026-12-09, not decided)
+## Version 1 (proposal, 2026-12-09)
+
+The `register_handle` change below is made. The rest is a proposal,
+not yet decided.
 
 **Scope.** Launch with scoped names, `announce`, certified `resolve`, the
 directory, and the stage 1 redirect.
@@ -99,12 +102,15 @@ Labels need no rule here. ic-git's `create_repo` refuses a label that
 another repo holds, and creating a repo costs a fee. So ic-git already
 settles squatting and collisions.
 
-- **`register_handle` closes to the public.** Today any principal can
-  claim any free handle, first come and forever. That includes the
-  handle an ic-git instance is configured to announce under: claimed
-  before its first `announce`, every later `announce` fails. In version
-  1, either only the controllers can register a handle (to set one up
-  for a deployer), or no one can and handles come only from `announce`.
+- **`register_handle` closes to the public.** Until this change any
+  principal could claim any free handle, first come and forever. That
+  included the handle an ic-git instance is configured to announce
+  under: claimed before its first `announce`, every later `announce`
+  failed. In version 1 only the controllers can register a handle, to
+  an owner they name (to set one up for a deployer) or to themselves;
+  otherwise handles come from `announce`. Done: see `register_handle`.
+  No canister ran the open version (none is deployed), so no handle
+  claimed under it needs taking back.
 - **Names change only through `announce`.** The handle belongs to the
   ic-git canister, and it calls nothing but `announce`, so no name is set
   by hand. A record already shows whether a name was announced: only
@@ -120,8 +126,8 @@ settles squatting and collisions.
 
 **Code this needs.**
 
-- `register_handle`: controllers only (or removed), with its tests. A
-  small change.
+- `register_handle`: controllers only, with an optional owner, checked by
+  `tools/smoke-test.sh`. Done.
 - Flat names: no change. Keep the flag off.
 - README: the stage 1 gateway works at this canister's own
   `<id>.icp0.io`; a custom domain is optional.
