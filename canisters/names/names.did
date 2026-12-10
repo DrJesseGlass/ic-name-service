@@ -201,8 +201,11 @@ type NatResult = variant { Ok : nat; Err : text };
 type CloseResult = variant { Ok : Closed; Err : text };
 
 service : {
-  // handles: <handle> in <handle>/<label>; free, permanent, first come
-  register_handle : (text) -> (Result);
+  // handles: <handle> in <handle>/<label>; permanent. register_handle is
+  // for controllers: it registers the handle to the named owner, or to
+  // the caller when none is named. announce registers an unregistered
+  // handle to the deployer that announces under it.
+  register_handle : (text, opt principal) -> (Result);
   handle_owner : (text) -> (opt principal) query;
   get_handle : (text) -> (opt Handle) query;
   set_handle_deployer : (text, opt principal) -> (Result);

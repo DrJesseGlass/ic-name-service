@@ -218,7 +218,7 @@ fn index() -> String {
      GET /api/search?q=&tag=            directory search as JSON\n\
      GET /api/tags                      tags in use\n\
      GET /api/expiring?days=N           flat names running out soon\n\n\
-     Candid: resolve, get_record, list_names, register_handle, set_record.\n\
+     Candid: resolve, get_record, list_names, search.\n\
      See DESIGN.md in the repository.\n"
         .to_string()
 }
