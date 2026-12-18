@@ -4,14 +4,14 @@
 
 Report it privately, not in a public issue or pull request:
 
-    https://github.com/DrJesseGlass/ic-name-service/security/advisories/new
+    https://github.com/attested-labs/ic-name-service/security/advisories/new
 
 That form opens a draft advisory only the maintainer and you can see. Say
 what you found, how to reproduce it, and which piece it is in (below).
 Expect an acknowledgement within a week.
 
 A bug that is not a security problem is an ordinary issue:
-https://github.com/DrJesseGlass/ic-name-service/issues/new/choose
+https://github.com/attested-labs/ic-name-service/issues/new/choose
 
 ## What counts
 
@@ -90,7 +90,7 @@ and is reported here.
   mechanism.
 - ic-git itself: its canister, its governor and its deploy queue. Those
   go to ic-git
-  (https://github.com/DrJesseGlass/ic-git/security/advisories/new). The
+  (https://github.com/attested-labs/ic-git/security/advisories/new). The
   cycles ledger is DFINITY's.
 - A dependency advisory with no reachable path in this code. Dependabot
   files those (`.github/dependabot.yml`), and the dependency gates
