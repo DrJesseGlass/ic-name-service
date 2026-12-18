@@ -292,7 +292,7 @@ records each attested tag.
 
 ## Reporting
 
-A bug: https://github.com/DrJesseGlass/ic-name-service/issues/new/choose.
+A bug: https://github.com/attested-labs/ic-name-service/issues/new/choose.
 A security problem: privately, through the form SECURITY.md names, never
 in a public issue.
 

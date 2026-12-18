@@ -7,7 +7,7 @@ assignees: ''
 ---
 
 <!-- If this is a security problem, stop: report it privately at
-     https://github.com/DrJesseGlass/ic-name-service/security/advisories/new
+     https://github.com/attested-labs/ic-name-service/security/advisories/new
      A name that resolves or verifies when it should not, a record changed
      by someone who does not own it, or cycles that go to the wrong place
      is a security problem. -->
